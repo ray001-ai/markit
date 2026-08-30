@@ -277,7 +277,9 @@ export default function PaymentsPage() {
       } = await supabase.auth.getUser();
 
       if (authError) {
-        throw new Error(`Authentication error: ${authError.message}`);
+        throw new Error(
+          `Authentication error: ${authError.message}`
+        );
       }
 
       if (!user) {
@@ -286,77 +288,40 @@ export default function PaymentsPage() {
         );
       }
 
-      const now = new Date().toISOString();
+      /*
+       * Approval must use the secure SECURITY DEFINER RPC.
+       * Protected payment and seller fields are not updated
+       * directly from the browser.
+       */
+      const {
+        data: result,
+        error: approvalError,
+      } = await supabase.rpc(
+        "approve_seller_activation_payment",
+        {
+          p_payment_id: selectedPayment.id,
+        }
+      );
 
-      const { data: updatedPayment, error: paymentError } = await supabase
-        .from("seller_activation_payments")
-        .update({
-          status: "paid",
-          paid_at: now,
-          verified_at: now,
-          verified_by: user.id,
-          rejection_reason: null,
-          updated_at: now,
-        })
-        .eq("id", selectedPayment.id)
-        .eq("status", "pending")
-        .select("*")
-        .maybeSingle();
-
-      if (paymentError) {
-        console.error("PAYMENT APPROVAL ERROR:", {
-          message: paymentError.message,
-          details: paymentError.details,
-          hint: paymentError.hint,
-          code: paymentError.code,
-        });
+      if (approvalError) {
+        console.error(
+          "PAYMENT APPROVAL RPC ERROR:",
+          approvalError
+        );
 
         throw new Error(
           `Payment approval failed: ${
-            paymentError.message ||
-            paymentError.details ||
-            paymentError.hint ||
-            paymentError.code ||
+            approvalError.message ||
+            approvalError.details ||
+            approvalError.hint ||
             "Unknown Supabase error"
           }`
         );
       }
 
-      if (!updatedPayment) {
+      if (!result?.success) {
         throw new Error(
-          "The payment was not updated. It may already have been reviewed."
-        );
-      }
-
-      const { data: updatedSeller, error: sellerError } = await supabase
-        .from("sellers")
-        .update({ seller_status: "active" })
-        .eq("id", selectedPayment.sellerId)
-        .select("id, seller_status")
-        .maybeSingle();
-
-      if (sellerError) {
-        console.error("SELLER ACTIVATION ERROR:", {
-          message: sellerError.message,
-          details: sellerError.details,
-          hint: sellerError.hint,
-          code: sellerError.code,
-        });
-
-        throw new Error(
-          `Payment was approved, but seller activation failed: ${
-            sellerError.message ||
-            sellerError.details ||
-            sellerError.hint ||
-            sellerError.code ||
-            "Unknown Supabase error"
-          }`
-        );
-      }
-
-      if (!updatedSeller) {
-        throw new Error(
-          "Payment was approved, but the seller record was not updated."
+          "The payment approval function did not confirm success."
         );
       }
 
@@ -386,7 +351,11 @@ export default function PaymentsPage() {
         "Payment approved and seller activated successfully."
       );
     } catch (err) {
-      console.error("Approve payment error:", err);
+      console.error(
+        "Approve payment error:",
+        err
+      );
+
       setError(
         err instanceof Error
           ? err.message
@@ -400,7 +369,8 @@ export default function PaymentsPage() {
   async function rejectPayment() {
     if (!selectedPayment) return;
 
-    const reason = rejectReason.trim();
+    const reason =
+      rejectReason.trim();
 
     if (!reason) {
       setError(
@@ -420,7 +390,9 @@ export default function PaymentsPage() {
       } = await supabase.auth.getUser();
 
       if (authError) {
-        throw new Error(`Authentication error: ${authError.message}`);
+        throw new Error(
+          `Authentication error: ${authError.message}`
+        );
       }
 
       if (!user) {
@@ -429,44 +401,41 @@ export default function PaymentsPage() {
         );
       }
 
-      const now = new Date().toISOString();
+      /*
+       * Rejection must use the secure SECURITY DEFINER RPC.
+       * Protected payment approval fields are not updated
+       * directly from the browser.
+       */
+      const {
+        data: result,
+        error: rejectionError,
+      } = await supabase.rpc(
+        "reject_seller_activation_payment",
+        {
+          p_payment_id: selectedPayment.id,
+          p_rejection_reason: reason,
+        }
+      );
 
-      const { data: updatedPayment, error: paymentError } = await supabase
-        .from("seller_activation_payments")
-        .update({
-          status: "failed",
-          rejection_reason: reason,
-          verified_at: now,
-          verified_by: user.id,
-          updated_at: now,
-        })
-        .eq("id", selectedPayment.id)
-        .eq("status", "pending")
-        .select("*")
-        .maybeSingle();
-
-      if (paymentError) {
-        console.error("PAYMENT REJECTION ERROR:", {
-          message: paymentError.message,
-          details: paymentError.details,
-          hint: paymentError.hint,
-          code: paymentError.code,
-        });
+      if (rejectionError) {
+        console.error(
+          "PAYMENT REJECTION RPC ERROR:",
+          rejectionError
+        );
 
         throw new Error(
           `Payment rejection failed: ${
-            paymentError.message ||
-            paymentError.details ||
-            paymentError.hint ||
-            paymentError.code ||
+            rejectionError.message ||
+            rejectionError.details ||
+            rejectionError.hint ||
             "Unknown Supabase error"
           }`
         );
       }
 
-      if (!updatedPayment) {
+      if (!result?.success) {
         throw new Error(
-          "The payment was not updated. It may already have been reviewed."
+          "The payment rejection function did not confirm success."
         );
       }
 
@@ -496,7 +465,11 @@ export default function PaymentsPage() {
         "Payment rejected. The seller can submit a new receipt."
       );
     } catch (err) {
-      console.error("Reject payment error:", err);
+      console.error(
+        "Reject payment error:",
+        err
+      );
+
       setError(
         err instanceof Error
           ? err.message
