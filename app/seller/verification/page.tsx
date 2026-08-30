@@ -352,157 +352,74 @@ export default function SellerVerificationPage() {
 
       /*
        * ==========================================
-       * UPDATE EXISTING VERIFICATION RECORD
+       * SAVE VERIFICATION RECORD
        * ==========================================
+       *
+       * The database protects verification fields from
+       * direct browser UPDATEs. Use the secure seller RPC
+       * for both resubmission and first-time submission.
        */
-      if (verification?.id) {
-        const {
-          data,
-          error: updateError,
-        } = await supabase
-          .from(
-            "seller_verifications"
-          )
-          .update({
-            id_document_path:
-              filePath,
 
-            /*
-             * IMPORTANT:
-             * The database enum accepts "submitted",
-             * not "pending".
-             */
-            status:
-              "submitted",
-
-            rejection_reason:
-              null,
-
-            submitted_at:
-              new Date().toISOString(),
-          })
-          .eq(
-            "id",
-            verification.id
-          )
-          .eq(
-            "seller_id",
-            userId
-          )
-          .select(
-            `
-              id,
-              seller_id,
-              status,
-              id_document_path,
-              rejection_reason,
-              submitted_at,
-              created_at
-            `
-          )
-          .single();
-
-        if (updateError) {
-          await supabase.storage
-            .from(
-              "seller-verification"
-            )
-            .remove([
-              filePath,
-            ]);
-
-          throw new Error(
-            `Verification record update failed: ${updateError.message}`
-          );
+      const {
+        data: verificationData,
+        error: verificationRpcError,
+      } = await supabase.rpc(
+        "submit_seller_verification",
+        {
+          p_verification_id:
+            verification?.id || null,
+          p_id_document_path:
+            filePath,
         }
+      );
 
-        /*
-         * Remove old document after successful
-         * database update.
-         */
-        if (
-          verification.id_document_path &&
-          verification.id_document_path !==
-            filePath
-        ) {
-          const {
-            error: removeError,
-          } =
-            await supabase.storage
-              .from(
-                "seller-verification"
-              )
-              .remove([
-                verification.id_document_path,
-              ]);
+      if (verificationRpcError) {
+        await supabase.storage
+          .from("seller-verification")
+          .remove([filePath]);
 
-          if (removeError) {
-            console.warn(
-              "Old verification document could not be removed:",
-              removeError
-            );
-          }
-        }
-
-        setVerification(
-          data as VerificationRecord
-        );
-      } else {
-        /*
-         * Fallback if the verification record
-         * wasn't created during signup.
-         */
-        const {
-          data,
-          error: insertError,
-        } = await supabase
-          .from(
-            "seller_verifications"
-          )
-          .insert({
-            seller_id:
-              userId,
-
-            id_document_path:
-              filePath,
-
-            status:
-              "submitted",
-
-            submitted_at:
-              new Date().toISOString(),
-          })
-          .select(
-            `
-              id,
-              seller_id,
-              status,
-              id_document_path,
-              rejection_reason,
-              submitted_at,
-              created_at
-            `
-          )
-          .single();
-
-        if (insertError) {
-          await supabase.storage
-            .from(
-              "seller-verification"
-            )
-            .remove([
-              filePath,
-            ]);
-
-          throw new Error(
-            `Verification record creation failed: ${insertError.message}`
-          );
-        }
-
-        setVerification(
-          data as VerificationRecord
+        throw new Error(
+          `Verification record update failed: ${verificationRpcError.message}`
         );
       }
+
+      if (!verificationData) {
+        await supabase.storage
+          .from("seller-verification")
+          .remove([filePath]);
+
+        throw new Error(
+          "Verification record was not returned after submission."
+        );
+      }
+
+      /*
+       * Remove old document after the new database record
+       * has been saved successfully.
+       */
+      if (
+        verification?.id_document_path &&
+        verification.id_document_path !== filePath
+      ) {
+        const {
+          error: removeError,
+        } = await supabase.storage
+          .from("seller-verification")
+          .remove([
+            verification.id_document_path,
+          ]);
+
+        if (removeError) {
+          console.warn(
+            "Old verification document could not be removed:",
+            removeError
+          );
+        }
+      }
+
+      setVerification(
+        verificationData as VerificationRecord
+      );
 
       setFile(null);
       setFileName("");
