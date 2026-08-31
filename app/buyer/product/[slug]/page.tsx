@@ -675,27 +675,55 @@ export default function BuyerProductPage() {
       );
 
       /*
-       * INCREMENT VIEW COUNT
+       * =====================================================
+       * PRODUCT VIEW TRACKING
+       * =====================================================
        *
-       * We intentionally avoid updating the UI
-       * count here because this page can be opened
-       * multiple times during navigation.
+       * Record the view in product_views. The database trigger
+       * attached to product_views increments products.views_count.
+       *
+       * A sessionStorage marker prevents repeated refreshes of
+       * the same product in one browser session from creating
+       * multiple views.
        */
 
-      await supabase
-        .from("products")
-        .update({
-          views_count:
-            (
-              Number(
-                productRow.views_count
-              ) || 0
-            ) + 1,
-        })
-        .eq(
-          "id",
-          productRow.id
-        );
+      const viewKey =
+        `markit:viewed:${productRow.id}`;
+
+      const alreadyViewed =
+        sessionStorage.getItem(viewKey);
+
+      if (!alreadyViewed) {
+        const {
+          data: {
+            user: currentUser,
+          },
+        } = await supabase.auth.getUser();
+
+        const {
+          error: viewInsertError,
+        } = await supabase
+          .from("product_views")
+          .insert({
+            product_id:
+              productRow.id,
+            viewer_id:
+              currentUser?.id ?? null,
+          });
+
+        if (viewInsertError) {
+          console.error(
+            "Product view tracking error:",
+            viewInsertError
+          );
+        } else {
+          sessionStorage.setItem(
+            viewKey,
+            "1"
+          );
+        }
+      }
+
     } catch (err) {
       console.error(
         "Product page loading error:",
