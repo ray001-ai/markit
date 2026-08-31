@@ -118,7 +118,7 @@ export default function Home() {
 
       if (profile?.role === "seller") {
         window.location.replace(
-          "/seller/dashboard"
+          "/seller"
         );
         return;
       }
