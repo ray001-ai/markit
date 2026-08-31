@@ -239,22 +239,10 @@ export default function SellerHome() {
           QUICK STATS
       ========================================== */}
 
-      <section className="mt-8 grid grid-cols-3 gap-3">
+      <section className="mt-8">
         <StatCard
           label="Products"
           value={products.length}
-          loading={loading}
-        />
-
-        <StatCard
-          label="Views"
-          value={0}
-          loading={loading}
-        />
-
-        <StatCard
-          label="Saves"
-          value={0}
           loading={loading}
         />
       </section>
